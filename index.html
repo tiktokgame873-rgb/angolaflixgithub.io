@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AngoFlix 🎬</title>
+<style>
+  /* 🌈 Fundo animado */
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: linear-gradient(270deg, #111, #c8102e, #000, #f1c40f);
+    background-size: 600% 600%;
+    animation: bgAnimation 18s ease infinite;
+    color: #fff;
+  }
+
+  @keyframes bgAnimation {
+    0% {background-position: 0% 50%;}
+    50% {background-position: 100% 50%;}
+    100% {background-position: 0% 50%;}
+  }
+
+  header {
+    padding: 1rem;
+    text-align: center;
+    background: rgba(0,0,0,.7);
+    border-bottom: 2px solid #f1c40f;
+  }
+
+  /* 🇦🇴 Nome AngoFlix estilizado */
+  .logo {
+    font-size: 2.5rem;
+    font-weight: bold;
+    text-transform: uppercase;
+    background: linear-gradient(to right, #c8102e, #000, #f1c40f);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    letter-spacing: 2px;
+    text-shadow: 0 0 15px rgba(0,0,0,.8);
+  }
+
+  /* 🔍 Barra de busca */
+  #search {
+    margin: 15px auto;
+    display: block;
+    padding: 10px;
+    width: 80%;
+    max-width: 400px;
+    border-radius: 20px;
+    border: none;
+    outline: none;
+    font-size: 1rem;
+    text-align: center;
+    box-shadow: 0 0 8px rgba(0,0,0,.5);
+  }
+
+  /* 🎬 Catálogo */
+  #catalog {
+    display: grid;
+    grid-template-columns: repeat(auto-fill,minmax(180px,1fr));
+    gap: 15px;
+    padding: 20px;
+  }
+
+  .card {
+    background: rgba(0,0,0,.7);
+    border-radius: 12px;
+    overflow: hidden;
+    transform: scale(.95);
+    opacity: 0;
+    transition: .3s;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0,0,0,.7);
+  }
+  .card.show {
+    transform: scale(1);
+    opacity: 1;
+  }
+  .card img {
+    width: 100%;
+    display: block;
+  }
+  .info {
+    padding: 10px;
+    text-align: center;
+  }
+  .remove-btn {
+    background: #c8102e;
+    border: none;
+    color: #fff;
+    padding: 5px 10px;
+    margin: 10px auto;
+    display: block;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: .2s;
+  }
+  .remove-btn:hover {background: #a00;}
+
+  /* 📺 Modal player */
+  #modal {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0,0,0,.9);
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  #modal iframe {
+    width: 80%;
+    height: 70%;
+    border: none;
+    border-radius: 12px;
+  }
+  #modal button {
+    position: absolute;
+    top: 20px; right: 30px;
+    background: #c8102e;
+    border: none;
+    color: white;
+    padding: 10px 15px;
+    font-size: 1rem;
+    cursor: pointer;
+    border-radius: 6px;
+  }
+
+  /* 🔑 Login e form admin */
+  #loginBox, #form {
+    margin: 20px auto;
+    text-align: center;
+    display: none;
+  }
+  #loginBox input, #form input {
+    margin: 8px;
+    padding: 10px;
+    border-radius: 6px;
+    border: none;
+    width: 220px;
+    outline: none;
+  }
+  #loginBox button, #form button {
+    background: #f1c40f;
+    border: none;
+    padding: 10px 15px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+    transition: .2s;
+  }
+  #loginBox button:hover, #form button:hover {
+    background: #d4ac0d;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1 class="logo">AngoFlix</h1>
+  </header>
+
+  <!-- 🔍 Busca -->
+  <input type="text" id="search" placeholder="Pesquisar filmes...">
+
+  <!-- 🎬 Catálogo -->
+  <div id="catalog"></div>
+
+  <!-- 📺 Modal -->
+  <div id="modal">
+    <button onclick="closeModal()">✖ Fechar</button>
+    <iframe id="player" allowfullscreen></iframe>
+  </div>
+
+  <!-- 🔑 Login admin -->
+  <div id="loginBox">
+    <input type="password" id="adminPass" placeholder="Senha administrador">
+    <button onclick="login()">Entrar</button>
+  </div>
+
+  <!-- ➕ Form adicionar filme -->
+  <form id="form">
+    <input type="text" id="title" placeholder="Título do filme*" required>
+    <input type="text" id="year" placeholder="Ano (opcional)">
+    <input type="text" id="thumb" placeholder="URL da capa*" required>
+    <input type="text" id="link" placeholder="Link do Google Drive*" required>
+    <button type="submit">Adicionar Filme</button>
+  </form>
+
+<script>
+const STORAGE_KEY = "driveflix:data";
+let movies = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+let isAdmin = false;
+const ADMIN_PASSWORD = "203131"; // 🔐 Senha do administrador
+
+// 💾 Salvar no localStorage
+function saveMovies() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(movies));
+}
+
+// 🎬 Renderizar o catálogo
+function renderCatalog(filter = "") {
+  const catalog = document.getElementById("catalog");
+  catalog.innerHTML = "";
+
+  let filteredMovies = movies.filter(m => 
+    m.title.toLowerCase().includes(filter.toLowerCase())
+  );
+
+  if (filteredMovies.length === 0) {
+    catalog.innerHTML = "<p style='opacity:.7;text-align:center'>Nenhum filme encontrado.</p>";
+    return;
+  }
+
+  filteredMovies.forEach((m, i) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `
+      <img src="${m.thumb}" alt="${m.title}">
+      <div class="info">
+        <strong>${m.title}</strong><br>
+        <small>${m.year || ""}</small>
+      </div>
+    `;
+
+    card.onclick = () => openModal(m.link);
+
+    if (isAdmin) {
+      const btn = document.createElement("button");
+      btn.innerHTML = "🗑 Remover";
+      btn.className = "remove-btn";
+      btn.onclick = e => {
+        e.stopPropagation();
+        if (confirm(`Tem certeza que deseja remover "${m.title}"?`)) {
+          movies.splice(i, 1);
+          saveMovies();
+          renderCatalog();
+        }
+      };
+      card.appendChild(btn);
+    }
+
+    catalog.appendChild(card);
+    setTimeout(() => card.classList.add("show"), 50);
+  });
+}
+
+// ▶️ Abrir modal player
+function openModal(link) {
+  const id = link.match(/\/d\/([^/]+)/);
+  const preview = id ? `https://drive.google.com/file/d/${id[1]}/preview` : link;
+  document.getElementById("player").src = preview;
+  document.getElementById("modal").style.display = "flex";
+}
+
+// ⏹ Fechar modal
+function closeModal() {
+  document.getElementById("modal").style.display = "none";
+  document.getElementById("player").src = "";
+}
+
+// ➕ Adicionar filme
+document.getElementById("form").onsubmit = e => {
+  e.preventDefault();
+  if (!isAdmin) return alert("⚠️ Apenas administradores podem adicionar filmes!");
+  
+  const title = document.getElementById("title").value;
+  const year = document.getElementById("year").value;
+  const thumb = document.getElementById("thumb").value;
+  const link = document.getElementById("link").value;
+
+  if (!title || !thumb || !link) {
+    return alert("⚠️ Preencha todos os campos obrigatórios!");
+  }
+
+  movies.push({ title, year, thumb, link });
+  saveMovies();
+  renderCatalog();
+  e.target.reset();
+};
+
+// 🔑 Login administrador
+function login() {
+  const pass = document.getElementById("adminPass").value;
+  if (pass === ADMIN_PASSWORD) {
+    isAdmin = true;
+    document.getElementById("loginBox").style.display = "none";
+    document.getElementById("form").style.display = "grid";
+    renderCatalog();
+    alert("✅ Login efetuado como administrador!");
+  } else {
+    alert("❌ Senha incorreta!");
+  }
+}
+
+// Mostrar login se não admin
+window.onload = () => {
+  renderCatalog();
+  document.getElementById("loginBox").style.display = "block";
+};
+
+// 🔍 Busca em tempo real
+document.getElementById("search").oninput = e => {
+  renderCatalog(e.target.value);
+};
+</script>
+</body>
+</html>
+
